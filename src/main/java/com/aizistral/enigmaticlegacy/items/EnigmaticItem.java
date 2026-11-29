@@ -22,6 +22,7 @@ import com.aizistral.enigmaticlegacy.api.generic.SubscribeConfig;
 import com.aizistral.enigmaticlegacy.api.items.ISpellstone;
 import com.aizistral.enigmaticlegacy.compat.DamageTypes;
 import com.aizistral.enigmaticlegacy.compat.ForgeRegistries;
+import com.aizistral.enigmaticlegacy.compat.PotionEffects;
 import com.aizistral.enigmaticlegacy.compat.Screen;
 import com.aizistral.enigmaticlegacy.compat.TooltipFlag;
 import com.aizistral.enigmaticlegacy.compat.curios.SlotContext;
@@ -122,12 +123,15 @@ public class EnigmaticItem extends ItemSpellstoneCurio implements ISpellstone {
                 .getActivePotionEffects());
 
         for (PotionEffect effect : effects) {
-            if (ForgeRegistries.MOB_EFFECTS.getKey(net.minecraft.potion.Potion.potionTypes[effect.getPotionID()])
+            net.minecraft.potion.Potion potion = net.minecraft.potion.Potion.potionTypes[effect.getPotionID()];
+
+            if (ForgeRegistries.MOB_EFFECTS.getKey(potion)
                 .equals(new ResourceLocation("mana-and-artifice", "chrono-exhaustion"))) {
                 continue;
             }
 
-            if (!net.minecraft.potion.Potion.potionTypes[effect.getPotionID()].isBadEffect() == false) {
+            // Potion#isBadEffect() is client-only on 1.7.10; the compat helper reads the field.
+            if (potion != null && !PotionEffects.isBeneficial(potion)) {
                 context.entity()
                     .removePotionEffect(effect.getPotionID());
             }

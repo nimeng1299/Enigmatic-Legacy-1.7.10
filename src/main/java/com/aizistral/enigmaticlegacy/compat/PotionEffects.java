@@ -9,6 +9,8 @@ import net.minecraft.potion.Potion;
 import net.minecraft.potion.PotionEffect;
 import net.minecraft.util.ResourceLocation;
 
+import com.aizistral.enigmaticlegacy.mixin.MixinPotionAccessor;
+
 /**
  * Helpers replacing the modern PotionUtils / MobEffectInstance APIs.
  */
@@ -24,7 +26,7 @@ public final class PotionEffects {
 
     public static boolean isBeneficial(PotionEffect effect) {
         Potion potion = getPotion(effect);
-        return potion != null && !potion.isBadEffect();
+        return potion != null && !isBadEffect(potion);
     }
 
     public static boolean isInstant(PotionEffect effect) {
@@ -33,7 +35,17 @@ public final class PotionEffects {
     }
 
     public static boolean isBeneficial(Potion potion) {
-        return potion != null && !potion.isBadEffect();
+        return potion != null && !isBadEffect(potion);
+    }
+
+    /**
+     * Reads the {@code isBadEffect} field instead of calling {@code Potion#isBadEffect()}, which
+     * 1.7.10 marks as {@code @SideOnly(Side.CLIENT)} and the dedicated server therefore does not
+     * have - plenty of this class' callers run on the server ({@code isPotionApplicable} chief
+     * among them), where that call would be a {@code NoSuchMethodError}.
+     */
+    private static boolean isBadEffect(Potion potion) {
+        return ((MixinPotionAccessor) potion).enigmaticlegacy$isBadEffect();
     }
 
     public static List<PotionEffect> copyList(Collection<PotionEffect> effects) {

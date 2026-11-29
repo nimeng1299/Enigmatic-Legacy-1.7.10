@@ -590,10 +590,7 @@ public class EnigmaticEventHandler {
         BlueSkiesHelper.maybeFixCapability(player);
 
         if (EnigmaticItems.FORBIDDEN_FRUIT.haveConsumedFruit(player)) {
-            player.getFoodStats()
-                .setFoodLevel(20);
-            player.getFoodStats()
-                .setFoodSaturationLevel(0F);
+            SuperpositionHandler.setFoodStats(player, 20, 0F);
 
             if (player.isPotionActive(MobEffects.HUNGER)) {
                 player.removePotionEffect(MobEffects.HUNGER.id);
@@ -602,12 +599,16 @@ public class EnigmaticEventHandler {
 
         if (!CursedRing.disableInsomnia.getValue()) {
             if (player.isPlayerSleeping() && SuperpositionHandler.hasCurio(player, EnigmaticItems.CURSED_RING)) {
-                if (player.getSleepTimer() == 5) {
+                // EntityPlayer#getSleepTimer is @SideOnly(CLIENT) and absent from the server jar;
+                // the field behind it is common, so it is read through the accessor as well.
+                int sleepTimer = ((MixinEntityPlayer) player).getSleepTimerAccess();
+
+                if (sleepTimer == 5) {
                     ((EntityPlayerMP) player).addChatMessage(
                         new ChatComponentText(
                             EnumChatFormatting.RED
                                 + StatCollector.translateToLocal("message.enigmaticlegacy.cursed_sleep")));
-                } else if (player.getSleepTimer() > 90) {
+                } else if (sleepTimer > 90) {
                     // Mirror upstream: a cursed sleeper never reaches the fully-asleep threshold,
                     // so the server neither skips the night nor force-wakes anyone; the player
                     // simply lies in bed while time passes normally.
@@ -1549,14 +1550,12 @@ public class EnigmaticEventHandler {
                     victim.getFoodStats()
                         .getSaturationLevel());
 
-                victim.getFoodStats()
-                    .setFoodSaturationLevel(
-                        victim.getFoodStats()
-                            .getSaturationLevel() - saturationSteal);
-                victim.getFoodStats()
-                    .setFoodLevel(
-                        victim.getFoodStats()
-                            .getFoodLevel() - foodSteal);
+                SuperpositionHandler.setFoodStats(
+                    victim,
+                    victim.getFoodStats()
+                        .getFoodLevel() - foodSteal,
+                    victim.getFoodStats()
+                        .getSaturationLevel() - saturationSteal);
 
                 if (noHunger) {
                     player.heal((float) foodSteal / 2);

@@ -58,6 +58,7 @@ import com.aizistral.enigmaticlegacy.compat.CompatPos;
 import com.aizistral.enigmaticlegacy.compat.Enchantments;
 import com.aizistral.enigmaticlegacy.compat.ForgeRegistries;
 import com.aizistral.enigmaticlegacy.compat.PotionEffect;
+import com.aizistral.enigmaticlegacy.compat.PotionEffects;
 import com.aizistral.enigmaticlegacy.compat.SoundEvent;
 import com.aizistral.enigmaticlegacy.compat.SoundEvents;
 import com.aizistral.enigmaticlegacy.compat.Tuple;
@@ -75,6 +76,7 @@ import com.aizistral.enigmaticlegacy.items.MiningCharm;
 import com.aizistral.enigmaticlegacy.items.MonsterCharm;
 import com.aizistral.enigmaticlegacy.items.TheAcknowledgment;
 import com.aizistral.enigmaticlegacy.items.generic.ItemSpellstoneCurio;
+import com.aizistral.enigmaticlegacy.mixin.MixinFoodStatsAccessor;
 import com.aizistral.enigmaticlegacy.objects.DimensionalPosition;
 import com.aizistral.enigmaticlegacy.objects.EnigmaticTransience;
 import com.aizistral.enigmaticlegacy.objects.TransientPlayerData;
@@ -904,7 +906,7 @@ public class SuperpositionHandler {
                     name = name + " (" + Potion.getDurationString(effectinstance) + ")";
                 }
 
-                EnumChatFormatting format = effect != null && effect.isBadEffect() ? EnumChatFormatting.RED
+                EnumChatFormatting format = !PotionEffects.isBeneficial(effectinstance) ? EnumChatFormatting.RED
                     : EnumChatFormatting.BLUE;
                 lores.add(
                     Component.literal(name)
@@ -1580,6 +1582,21 @@ public class SuperpositionHandler {
      */
     public static ItemStack getItemInUse(EntityPlayer player) {
         return player.isUsingItem() ? player.getHeldItem() : null;
+    }
+
+    /**
+     * Overwrites the player's hunger and saturation levels.
+     * <p>
+     * 1.7.10 only ships {@code FoodStats#setFoodLevel} / {@code setFoodSaturationLevel} as
+     * {@code @SideOnly(Side.CLIENT)} members - they exist so the client can mirror what the server
+     * sends - and the dedicated server jar has neither, so calling them there throws
+     * {@link NoSuchMethodError} the moment a player's hunger is touched. The fields behind them are
+     * common, so they are written through {@code MixinFoodStatsAccessor} instead.
+     */
+    public static void setFoodStats(EntityPlayer player, int foodLevel, float saturation) {
+        MixinFoodStatsAccessor stats = (MixinFoodStatsAccessor) player.getFoodStats();
+        stats.enigmaticlegacy$setFoodLevel(foodLevel);
+        stats.enigmaticlegacy$setFoodSaturationLevel(saturation);
     }
 
     public static boolean onDamageSourceBlocking(EntityLivingBase blocker, ItemStack useItem, DamageSource source,
