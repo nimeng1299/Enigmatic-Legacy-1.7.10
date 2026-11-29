@@ -1,0 +1,236 @@
+name: Daily release
+
+on:
+  schedule:
+    # 00:17 Asia/Shanghai, checking the previous calendar day.
+    - cron: '17 16 * * *'
+  # Manual runs publish right away instead of waiting for the next cron tick:
+  # with no input they build the current default-branch HEAD, with a date they
+  # build the last commit on or before the end of that day (backfill).
+  workflow_dispatch:
+    inputs:
+      date:
+        description: 'Asia/Shanghai date (YYYY-MM-DD) used in the tag. Leave empty to release the current default-branch HEAD now.'
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      should_release: ${{ steps.check.outputs.should_release }}
+      date: ${{ steps.check.outputs.date }}
+      commit: ${{ steps.check.outputs.commit }}
+      tag: ${{ steps.check.outputs.tag }}
+    steps:
+      - name: Checkout default branch
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Decide what to release
+        id: check
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const { execFileSync } = require('node:child_process');
+
+            const DAY = 24 * 60 * 60;
+            const TZ = 8 * 60 * 60;
+            const manual = context.eventName === 'workflow_dispatch';
+            const requestedDate = (context.payload.inputs?.date || '').trim();
+
+            core.setOutput('should_release', 'false');
+
+            if (requestedDate && !/^\d{4}-\d{2}-\d{2}$/.test(requestedDate)) {
+              core.setFailed(`Invalid date input "${requestedDate}"; expected YYYY-MM-DD.`);
+              return;
+            }
+
+            const now = Date.now() / 1000;
+            // Unix timestamp of 00:00 Asia/Shanghai today.
+            const todayStart = Math.floor((now + TZ) / DAY) * DAY - TZ;
+            const today = new Date((todayStart + TZ) * 1000).toISOString().slice(0, 10);
+
+            if (requestedDate > today) {
+              core.setFailed(`Date ${requestedDate} is in the future (today is ${today} in Asia/Shanghai).`);
+              return;
+            }
+
+            // Scheduled runs look at the previous calendar day only, so the tag and
+            // the JAR always describe the same snapshot. A manual run is an explicit
+            // "release this now": it takes the newest default-branch commit before
+            // the end of the chosen day, which is the tip unless a date backfills.
+            let date;
+            let since;
+            let until;
+            const requireWindow = !manual;
+
+            if (manual && !requestedDate) {
+              date = today;
+              since = todayStart;
+              until = now + 1;
+            } else if (requestedDate) {
+              since = Date.parse(`${requestedDate}T00:00:00Z`) / 1000 - TZ;
+              until = since + DAY;
+              date = requestedDate;
+            } else {
+              until = todayStart;
+              since = until - DAY;
+              date = new Date((since + TZ) * 1000).toISOString().slice(0, 10);
+            }
+            const tag = `daily-${date}`;
+
+            core.setOutput('date', date);
+            core.setOutput('tag', tag);
+
+            // First-parent history tracks changes that reached the default branch.
+            const history = execFileSync('git', [
+              'log', '--first-parent', '--format=%H %ct', 'HEAD'
+            ], { encoding: 'utf8' });
+            const commit = history.trim().split('\n')
+              .map(line => line.split(' '))
+              .find(([, timestamp]) => {
+                const time = Number(timestamp);
+                return time < until && (!requireWindow || time >= since);
+              })?.[0];
+
+            if (!commit) {
+              if (manual) {
+                core.setFailed(`No default-branch commit found for ${date} (Asia/Shanghai).`);
+                return;
+              }
+              await core.summary.addRaw(`No default-branch updates on ${date} (Asia/Shanghai); skipped.`).write();
+              return;
+            }
+            core.setOutput('commit', commit);
+
+            try {
+              const { data: release } = await github.rest.repos.getReleaseByTag({
+                ...context.repo, tag
+              });
+              if (!release.draft) {
+                if (!manual) {
+                  await core.summary.addRaw(`Release ${tag} already exists; skipped.`).write();
+                  return;
+                }
+                // Manual runs are also the rebuild path: the publish step replaces assets.
+                core.notice(`Release ${tag} already exists; rebuilding and replacing its assets.`);
+              }
+            } catch (error) {
+              if (error.status !== 404) throw error;
+            }
+
+            core.setOutput('should_release', 'true');
+            const mode = manual
+              ? (requestedDate ? `manual backfill for ${date}` : 'manual release of the current HEAD')
+              : 'scheduled';
+            await core.summary.addRaw(`Build ${tag} from commit ${commit} (${mode}, Asia/Shanghai).`).write();
+
+  release:
+    needs: check
+    if: needs.check.outputs.should_release == 'true'
+    runs-on: ubuntu-24.04
+    # GTNHGradle + RetroFuturaGradle decompile the whole of Minecraft on a cold
+    # cache, so leave plenty of headroom compared to a plain Java project.
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    env:
+      # GTNHGradle's git-version module reads VERSION and uses it for the jar
+      # name, Tags.VERSION and mcmod.info, so the daily build is self-describing.
+      VERSION: ${{ needs.check.outputs.tag }}
+      BUILD_DATE: ${{ needs.check.outputs.date }}
+      BUILD_COMMIT: ${{ needs.check.outputs.commit }}
+    steps:
+      - name: Checkout the day's last commit
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ env.BUILD_COMMIT }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      # GTNHGradle puts the toolchain on 25 (jabel compiles to Java 8 bytecode)
+      # and RetroFuturaGradle still wants 8/17/21 around for its own toolchains.
+      - name: Set up JDKs
+        uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: |
+            8
+            17
+            21
+            25
+
+      # setup-java only exports JAVA_HOME_<n>_X64; Gradle needs to be told to look there.
+      - name: Expose the JDKs to Gradle toolchain detection
+        shell: bash
+        run: |
+          echo "org.gradle.java.installations.fromEnv=JAVA_HOME_8_X64,JAVA_HOME_17_X64,JAVA_HOME_21_X64,JAVA_HOME_25_X64" \
+            >> "$HOME/.gradle/gradle.properties"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      # Reusing the decompiled Minecraft from a previous run saves most of the
+      # cold-build time; the key covers the files that define mappings/forge.
+      - name: Restore RetroFuturaGradle decompile outputs
+        uses: actions/cache@v5
+        with:
+          path: |
+            build/rfg/srg_merged_minecraft.jar
+            build/rfg/*_patched_minecraft-sources.jar
+            build/rfg/*_patched_minecraft-sources.jar.inputs.sha256
+          key: rfg-${{ runner.os }}-${{ hashFiles('gradle.properties', 'settings.gradle.kts') }}
+
+      - name: Install headless display
+        shell: bash
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y xvfb xauth mesa-utils
+
+      - name: Build and check
+        shell: bash
+        run: xvfb-run --server-args="-screen 0 1366x768x24" ./gradlew --build-cache --stacktrace build
+
+      - name: Publish daily prerelease
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          shopt -s nullglob
+          jars=(build/libs/*.jar)
+          if (( ${#jars[@]} == 0 )); then
+            echo '::error::No JAR files were produced.'
+            exit 1
+          fi
+
+          notes="Daily build for ${BUILD_DATE} (Asia/Shanghai). Minecraft 1.7.10, Forge 10.13.4.1614. Source commit: ${BUILD_COMMIT}. Install the plain \`enigmaticlegacy-${VERSION}.jar\`; \`-dev\` and \`-sources\` are build artifacts."
+          title="Daily build ${BUILD_DATE}"
+
+          # gh release view also finds unfinished drafts, which may have no tag yet.
+          if ! gh release view "$VERSION" > /dev/null 2>&1; then
+            gh release create "$VERSION" \
+              --target "$BUILD_COMMIT" \
+              --title "$title" \
+              --notes "$notes" \
+              --draft --prerelease --latest=false
+          fi
+          gh release upload "$VERSION" "${jars[@]}" --clobber
+          # Also refreshes title/notes on a manual rebuild so they name the commit
+          # the uploaded jar actually came from.
+          gh release edit "$VERSION" \
+            --title "$title" \
+            --notes "$notes" \
+            --draft=false --prerelease --latest=false
