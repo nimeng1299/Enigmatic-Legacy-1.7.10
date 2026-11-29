@@ -8,7 +8,7 @@ Whatever fate your advent will bring upon this forgotten land.
 
 | mod 最新版本 | GTNH 版本|
 | :---: | :---: |
-| 3.1.0 | 2.9.0 |
+| 3.1.1 | 2.9.0 - 2.9.2 |
 
 ## 1.7.10 的一些改动
 
