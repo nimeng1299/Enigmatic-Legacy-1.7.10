@@ -21,6 +21,11 @@ import com.aizistral.enigmaticlegacy.items.InfernalShield;
  * hit entirely. 1.7.10 has no shield system at all - all {@code isBlocking()} does there is halve
  * incoming damage for right-clicking with a sword - so the queries in
  * {@link SuperpositionHandler#onDamageSourceBlocking} had no caller and nothing ever blocked.
+ * <p>
+ * The item blocking is happening with is read through {@link SuperpositionHandler#getItemInUse},
+ * never through {@code EntityPlayer#getItemInUse}: the latter is {@code @SideOnly(Side.CLIENT)} and
+ * is stripped from the dedicated server jar, where reading it made the first hit any player took
+ * throw {@code NoSuchMethodError} and take the whole server down with it.
  */
 @Mixin(EntityPlayer.class)
 public abstract class MixinEntityPlayerShieldBlock {
@@ -35,7 +40,7 @@ public abstract class MixinEntityPlayerShieldBlock {
     private void enigmaticlegacy$blockWithShield(DamageSource source, float amount,
         CallbackInfoReturnable<Boolean> cir) {
         EntityPlayer player = (EntityPlayer) (Object) this;
-        ItemStack useItem = player.getItemInUse();
+        ItemStack useItem = SuperpositionHandler.getItemInUse(player);
 
         if (useItem == null) return;
 
@@ -53,7 +58,7 @@ public abstract class MixinEntityPlayerShieldBlock {
         method = "damageEntity",
         at = @At(value = "INVOKE", target = "Lnet/minecraft/entity/player/EntityPlayer;isBlocking()Z"))
     private boolean enigmaticlegacy$skipLegacySwordBlock(EntityPlayer player) {
-        ItemStack useItem = player.getItemInUse();
+        ItemStack useItem = SuperpositionHandler.getItemInUse(player);
 
         if (useItem != null
             && (useItem.getItem() instanceof InfernalShield || useItem.getItem() instanceof EldritchPan)) return false;

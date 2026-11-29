@@ -1568,6 +1568,20 @@ public class SuperpositionHandler {
         return player.capabilities.isCreativeMode || EnigmaticLegacy.SOUL_OF_THE_ARCHITECT.equals(player.getUniqueID());
     }
 
+    /**
+     * Returns the stack the player is currently using (a shield, a bow, food...), or {@code null} if
+     * they are not using anything.
+     * <p>
+     * 1.7.10 only exposes the backing field through {@code EntityPlayer#getItemInUse}, which is
+     * {@code @SideOnly(Side.CLIENT)} and thus stripped out of the dedicated server jar - calling it
+     * there throws {@link NoSuchMethodError} on the first hit a player on a server takes. The common-side
+     * {@code isUsingItem()} checks the exact same field, and {@code EntityPlayer#onUpdate} clears it as
+     * soon as the held stack changes, so while it is set it always refers to {@code getHeldItem()}.
+     */
+    public static ItemStack getItemInUse(EntityPlayer player) {
+        return player.isUsingItem() ? player.getHeldItem() : null;
+    }
+
     public static boolean onDamageSourceBlocking(EntityLivingBase blocker, ItemStack useItem, DamageSource source,
         float amount) {
         if (blocker instanceof EntityPlayer && useItem != null) {

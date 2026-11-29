@@ -1286,7 +1286,7 @@ public class EnigmaticEventHandler {
             }
 
             if (trueSource != null && player.isBlocking()) {
-                ItemStack useItem = player.getItemInUse();
+                ItemStack useItem = SuperpositionHandler.getItemInUse(player);
 
                 if (useItem != null && useItem.getItem() == EnigmaticItems.INFERNAL_SHIELD) {
                     Vec3 sourcePos = Vec3.createVectorHelper(
