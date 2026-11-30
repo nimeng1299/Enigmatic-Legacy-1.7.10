@@ -157,6 +157,17 @@ public class HiddenRecipe implements IRecipe {
 
     @Override
     public ItemStack getRecipeOutput() {
+        // A single instance serves every grid, so there is no one output to report.
+        // The first registered grid is used as the stand-in when the compatibility
+        // option is on - see SpecialRecipeOutputs for the reasoning behind it.
+        if (!SpecialRecipeOutputs.enabled()) return null;
+
+        for (ItemStack output : HiddenRecipe.RECIPES.values()) {
+            ItemStack representative = SpecialRecipeOutputs.of(output);
+
+            if (representative != null) return representative;
+        }
+
         return null;
     }
 

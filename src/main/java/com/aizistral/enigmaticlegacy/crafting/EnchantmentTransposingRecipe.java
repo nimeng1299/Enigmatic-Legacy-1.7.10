@@ -120,7 +120,9 @@ public class EnchantmentTransposingRecipe implements IRecipe {
 
     @Override
     public ItemStack getRecipeOutput() {
-        return null;
+        // The result is an enchanted book carrying the transposed enchantments. See
+        // SpecialRecipeOutputs for why an option to report a stand-in exists at all.
+        return SpecialRecipeOutputs.of(Items.enchanted_book);
     }
 
 }

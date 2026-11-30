@@ -31,6 +31,7 @@ public class OmniconfigHandler {
     public static Omniconfig.BooleanParameter disableAOEShiftSuppression;
     public static Omniconfig.BooleanParameter retriggerRecipeUnlocks;
     public static Omniconfig.BooleanParameter crashOnUnnamedPool;
+    public static Omniconfig.BooleanParameter nonNullSpecialRecipeOutput;
 
     public static Omniconfig.IntParameter soulCrystalsMode;
     public static Omniconfig.IntParameter maxSoulCrystalLoss;
@@ -174,6 +175,23 @@ public class OmniconfigHandler {
         retriggerRecipeUnlocks = builder.comment(
             "If true, Enigmatic Legacy will cycle through each player's recipe book and trigger 'minecraft:recipe_unlocked' criterion trigger for everything that they have unlocked upon player joining the world.")
             .getBoolean("RetriggerRecipeUnlocks", true);
+
+        nonNullSpecialRecipeOutput = builder.comment(
+            "Whether custom recipes of this mod (Mending Mixture repair, Tome of Hungering Knowledge, Keystone of The"
+                + " Oblivion binding and the hidden 3x3 grids) should report a non-null, representative output through"
+                + " IRecipe#getRecipeOutput instead of null."
+                + System.lineSeparator()
+                + System.lineSeparator()
+                + "Their actual result depends on the items placed in the grid, so vanilla never reads that value and null"
+                + " is perfectly legal there. Some third-party recipe indexers, however, dereference it unconditionally;"
+                + " OK Core (as shipped with GT New Horizons 2.9) throws a NullPointerException while indexing the recipe"
+                + " list on world load, which aborts the integrated server and kicks the player back to the main menu."
+                + System.lineSeparator()
+                + System.lineSeparator()
+                + "Enable this if you run a pack that crashes on world load with such a mod installed. It only changes what"
+                + " is reported to recipe indexers - actual crafting results are unaffected.")
+            .sync()
+            .getBoolean("NonNullSpecialRecipeOutput", false);
 
         Multimap<String, Field> accessibilityGeneratorMap = SuperpositionHandler
             .retainAccessibilityGeneratorMap(EnigmaticLegacy.MODID);

@@ -94,7 +94,9 @@ public class OblivionStoneCombineRecipe implements IRecipe {
 
     @Override
     public ItemStack getRecipeOutput() {
-        return null;
+        // The result is the keystone with the bound item appended to its NBT list. See
+        // SpecialRecipeOutputs for why an option to report a stand-in exists at all.
+        return SpecialRecipeOutputs.of(EnigmaticItems.VOID_STONE);
     }
 
 }

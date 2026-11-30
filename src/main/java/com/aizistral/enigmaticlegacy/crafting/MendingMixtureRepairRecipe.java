@@ -65,7 +65,9 @@ public class MendingMixtureRepairRecipe implements IRecipe {
 
     @Override
     public ItemStack getRecipeOutput() {
-        return null;
+        // The result is the repaired tool, which cannot be named statically. See
+        // SpecialRecipeOutputs for why an option to report a stand-in exists at all.
+        return SpecialRecipeOutputs.of(EnigmaticItems.MENDING_MIXTURE);
     }
 
 }
