@@ -176,8 +176,25 @@ jobs:
       - name: Expose the JDKs to Gradle toolchain detection
         shell: bash
         run: |
-          echo "org.gradle.java.installations.fromEnv=JAVA_HOME_8_X64,JAVA_HOME_17_X64,JAVA_HOME_21_X64,JAVA_HOME_25_X64" \
-            >> "$HOME/.gradle/gradle.properties"
+          # The Gradle user home does not exist yet on a fresh runner.
+          mkdir -p "$HOME/.gradle"
+
+          vars=()
+          for v in JAVA_HOME_8_X64 JAVA_HOME_17_X64 JAVA_HOME_21_X64 JAVA_HOME_25_X64; do
+            if [[ -n "${!v:-}" ]]; then vars+=("$v"); fi
+          done
+
+          if (( ${#vars[@]} == 0 )); then
+            echo "::warning::No JAVA_HOME_*_X64 variables found; falling back to Gradle's own toolchain detection."
+            exit 0
+          fi
+
+          joined=$(IFS=,; echo "${vars[*]}")
+          echo "org.gradle.java.installations.fromEnv=${joined}" >> "$HOME/.gradle/gradle.properties"
+
+          echo "Toolchain env vars: ${joined}"
+          # Diagnostic only: never fail the step because java is not on PATH.
+          java -version 2>&1 | head -n 1 || true
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v5
