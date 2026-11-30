@@ -218,7 +218,9 @@ jobs:
 
       - name: Build and check
         shell: bash
-        run: xvfb-run --server-args="-screen 0 1366x768x24" ./gradlew --build-cache --stacktrace build
+        # `bash ./gradlew` rather than `./gradlew`: the exec bit is not guaranteed
+        # on a Linux checkout of a repo that was authored on Windows.
+        run: xvfb-run --server-args="-screen 0 1366x768x24" bash ./gradlew --build-cache --stacktrace build
 
       - name: Publish daily prerelease
         env:
